@@ -1,5 +1,6 @@
 using free_course.Common.Mediator;
 using free_course.Components;
+using free_course.Features.Weather.GetWeatherForecast;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -8,6 +9,11 @@ builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
 
 builder.Services.AddMediator(typeof(Program).Assembly);
+
+builder.Services.AddHttpClient<OpenMeteoClient>(client =>
+{
+    client.Timeout = TimeSpan.FromSeconds(10);
+});
 
 var app = builder.Build();
 

@@ -24,9 +24,19 @@
     {
         <p class="status"><em>Fetching the forecast…</em></p>
     }
+    else if (errorMessage is not null)
+    {
+        <p class="status">@errorMessage</p>
+    }
     else if (response is not null)
     {
-        <h2 class="result-heading">Forecast for @response.City</h2>
+        <div class="result-header">
+            <h2 class="result-heading">Forecast for @response.City</h2>
+            <div class="unit-toggle" role="group" aria-label="Temperature unit">
+                <button type="button" class="@(useFahrenheit ? null : "active")" @onclick="() => useFahrenheit = false">°C</button>
+                <button type="button" class="@(useFahrenheit ? "active" : null)" @onclick="() => useFahrenheit = true">°F</button>
+            </div>
+        </div>
 
         <div class="forecast-grid">
             @foreach (var forecast in response.Forecasts)
@@ -36,8 +46,14 @@
                     <span class="date">@forecast.Date.ToString("dd.MM.")</span>
                     <span class="icon" aria-hidden="true">@ConditionIcon(forecast.Condition)</span>
                     <span class="condition">@ConditionLabel(forecast.Condition)</span>
-                    <span class="temperature">@(forecast.TemperatureC)°C</span>
-                    <span class="temperature-f">@(forecast.TemperatureF)°F</span>
+                    <span class="temperature">@(High(forecast))@UnitSuffix</span>
+                    <span class="temperature-low">low @(Low(forecast))@UnitSuffix</span>
+                    <ul class="details">
+                        <li title="Mean relative humidity"><span aria-hidden="true">💧</span> @forecast.HumidityPercent% humidity</li>
+                        <li title="Chance of precipitation / total amount"><span aria-hidden="true">☔</span> @forecast.PrecipitationProbabilityPercent% · @forecast.PrecipitationMm.ToString("0.#") mm</li>
+                        <li title="Maximum wind speed"><span aria-hidden="true">💨</span> @forecast.WindSpeedKmh.ToString("0") km/h</li>
+                        <li title="Maximum UV index"><span aria-hidden="true">🔆</span> UV @forecast.UvIndex.ToString("0.#")</li>
+                    </ul>
                 </div>
             }
         </div>
@@ -51,7 +67,17 @@
 @code {
     private string city = string.Empty;
     private bool isLoading;
+    private bool useFahrenheit;
     private GetWeatherForecastResponse? response;
+    private string? errorMessage;
+
+    private string UnitSuffix => useFahrenheit ? "°F" : "°C";
+
+    private int High(DailyForecast forecast)
+        => useFahrenheit ? forecast.MaxTemperatureF : forecast.MaxTemperatureC;
+
+    private int Low(DailyForecast forecast)
+        => useFahrenheit ? forecast.MinTemperatureF : forecast.MinTemperatureC;
 
     private async Task SearchAsync()
     {
@@ -62,8 +88,29 @@
 
         isLoading = true;
         response = null;
+        errorMessage = null;
 
-        response = await Sender.Send(new GetWeatherForecastQuery(city));
+        try
+        {
+            var result = await Sender.Send(new GetWeatherForecastQuery(city));
+
+            if (result.Forecasts.Count == 0)
+            {
+                errorMessage = $"Couldn't find a place called \"{result.City}\" — try a different spelling.";
+            }
+            else
+            {
+                response = result;
+            }
+        }
+        catch (HttpRequestException)
+        {
+            errorMessage = "The weather service is unreachable right now. Please try again in a moment.";
+        }
+        catch (TaskCanceledException)
+        {
+            errorMessage = "The weather service took too long to respond. Please try again.";
+        }
 
         isLoading = false;
     }
