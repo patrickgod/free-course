@@ -1,3 +1,4 @@
+using free_course.Common.Mediator;
 using free_course.Components;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -5,6 +6,8 @@ var builder = WebApplication.CreateBuilder(args);
 // Add services to the container.
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
+
+builder.Services.AddMediator(typeof(Program).Assembly);
 
 var app = builder.Build();
 

@@ -1,64 +1,103 @@
-﻿@page "/weather"
-@attribute [StreamRendering]
+@page "/weather"
+@rendermode InteractiveServer
+@using free_course.Common.Mediator
+@using free_course.Features.Weather.GetWeatherForecast
+@inject ISender Sender
 
 <PageTitle>Weather</PageTitle>
 
-<h1>Weather</h1>
+<div class="weather-page">
+    <h1>Weather</h1>
+    <p class="lead">Enter a city or place to get its 5-day forecast.</p>
 
-<p>This component demonstrates showing data.</p>
+    <form class="search-form" @onsubmit="SearchAsync">
+        <input class="search-input"
+               placeholder="e.g. Berlin, Tokyo, New York…"
+               @bind="city"
+               @bind:event="oninput" />
+        <button class="search-button" type="submit" disabled="@(isLoading || string.IsNullOrWhiteSpace(city))">
+            @(isLoading ? "Loading…" : "Get forecast")
+        </button>
+    </form>
 
-@if (forecasts == null)
-{
-    <p><em>Loading...</em></p>
-}
-else
-{
-    <table class="table">
-        <thead>
-            <tr>
-                <th>Date</th>
-                <th aria-label="Temperature in Celsius">Temp. (C)</th>
-                <th aria-label="Temperature in Fahrenheit">Temp. (F)</th>
-                <th>Summary</th>
-            </tr>
-        </thead>
-        <tbody>
-            @foreach (var forecast in forecasts)
+    @if (isLoading)
+    {
+        <p class="status"><em>Fetching the forecast…</em></p>
+    }
+    else if (response is not null)
+    {
+        <h2 class="result-heading">Forecast for @response.City</h2>
+
+        <div class="forecast-grid">
+            @foreach (var forecast in response.Forecasts)
             {
-                <tr>
-                    <td>@forecast.Date.ToShortDateString()</td>
-                    <td>@forecast.TemperatureC</td>
-                    <td>@forecast.TemperatureF</td>
-                    <td>@forecast.Summary</td>
-                </tr>
+                <div class="forecast-card @CardClass(forecast.Condition)">
+                    <span class="day">@DayLabel(forecast.Date)</span>
+                    <span class="date">@forecast.Date.ToString("dd.MM.")</span>
+                    <span class="icon" aria-hidden="true">@ConditionIcon(forecast.Condition)</span>
+                    <span class="condition">@ConditionLabel(forecast.Condition)</span>
+                    <span class="temperature">@(forecast.TemperatureC)°C</span>
+                    <span class="temperature-f">@(forecast.TemperatureF)°F</span>
+                </div>
             }
-        </tbody>
-    </table>
-}
+        </div>
+    }
+    else
+    {
+        <p class="status">No forecast yet — search for a place above. ☝️</p>
+    }
+</div>
 
 @code {
-    private WeatherForecast[]? forecasts;
+    private string city = string.Empty;
+    private bool isLoading;
+    private GetWeatherForecastResponse? response;
 
-    protected override async Task OnInitializedAsync()
+    private async Task SearchAsync()
     {
-        // Simulate asynchronous loading to demonstrate streaming rendering
-        await Task.Delay(500);
-
-        var startDate = DateOnly.FromDateTime(DateTime.Now);
-        var summaries = new[] { "Freezing", "Bracing", "Chilly", "Cool", "Mild", "Warm", "Balmy", "Hot", "Sweltering", "Scorching" };
-        forecasts = Enumerable.Range(1, 5).Select(index => new WeatherForecast
+        if (isLoading || string.IsNullOrWhiteSpace(city))
         {
-            Date = startDate.AddDays(index),
-            TemperatureC = Random.Shared.Next(-20, 55),
-            Summary = summaries[Random.Shared.Next(summaries.Length)]
-        }).ToArray();
+            return;
+        }
+
+        isLoading = true;
+        response = null;
+
+        response = await Sender.Send(new GetWeatherForecastQuery(city));
+
+        isLoading = false;
     }
 
-    private class WeatherForecast
+    private static string DayLabel(DateOnly date)
+        => date == DateOnly.FromDateTime(DateTime.Now)
+            ? "Today"
+            : date.ToString("ddd");
+
+    private static string ConditionIcon(WeatherCondition condition) => condition switch
     {
-        public DateOnly Date { get; set; }
-        public int TemperatureC { get; set; }
-        public string? Summary { get; set; }
-        public int TemperatureF => 32 + (int)(TemperatureC / 0.5556);
-    }
+        WeatherCondition.Sunny => "☀️",
+        WeatherCondition.PartlyCloudy => "⛅",
+        WeatherCondition.Cloudy => "☁️",
+        WeatherCondition.Rainy => "🌧️",
+        WeatherCondition.Stormy => "⛈️",
+        WeatherCondition.Snowy => "❄️",
+        _ => "❔"
+    };
+
+    private static string ConditionLabel(WeatherCondition condition) => condition switch
+    {
+        WeatherCondition.PartlyCloudy => "Partly cloudy",
+        _ => condition.ToString()
+    };
+
+    private static string CardClass(WeatherCondition condition) => condition switch
+    {
+        WeatherCondition.Sunny => "sunny",
+        WeatherCondition.PartlyCloudy => "partly-cloudy",
+        WeatherCondition.Cloudy => "cloudy",
+        WeatherCondition.Rainy => "rainy",
+        WeatherCondition.Stormy => "stormy",
+        WeatherCondition.Snowy => "snowy",
+        _ => ""
+    };
 }
